@@ -58,6 +58,8 @@ When a battery, heat or time stop fires with the lid shut:
 
 If the lid opens during the notice period, the stop is cancelled.
 
+Telling the Mac to sleep can fail or be refused, so the guard treats the sleep as owed. While the lid stays shut and the Mac is still awake, it asks again on every tick. The debt ends when the Mac has slept, when the lid opens, or when the guard holds again. Nothing is owed unless the guard itself ended a lid-shut run, so a Mac that is simply used with its lid shut is never put to sleep.
+
 When the battery rule applies with the lid open, the guard simply keeps the switch off and reports why. There is no notice period and no latch.
 
 When the app goes silent, the guard turns the switch off at once and, if the lid is shut, tells the Mac to sleep. There is no notice period, because there is no app to notify.
@@ -126,7 +128,7 @@ Fixed behaviour:
 - On a termination signal it turns the switch off and exits.
 - macOS restarts it if it exits unexpectedly.
 - On every tick it sets the switch to what its state calls for. This repairs a failed command or a change made by something else.
-- It never turns the switch on when it cannot read the battery, and it treats a lid it cannot read as shut.
+- It never turns the switch on when it cannot read the battery or the lid. With an unreadable lid it also never tells the Mac to sleep.
 - It never accepts simulated readings. Those exist only in dry-run mode (section 7).
 
 System mechanisms, each to be confirmed on the target Mac in build step 1:
@@ -162,7 +164,7 @@ System mechanisms, each to be confirmed on the target Mac in build step 1:
 
 The guard creates `/var/run/lid-awake/` (root-owned) and the `request/` folder inside it (owned by the user) each time it starts.
 
-The request is fresh when the file was modified within the last 30 seconds by the guard's clock, and not in the future. The guard reads at most 128 bytes, refuses symbolic links, and requires a regular file owned by the configured user. Anything it cannot parse counts as no request.
+The request is fresh when the file was modified within the last 30 seconds by the guard's clock, and not in the future. The guard reads at most 128 bytes, refuses symbolic links, and requires a regular file owned by the configured user. Anything it cannot parse counts as no request. One unreadable moment is not silence: when a read fails, the last valid hold stands until 30 seconds after the app wrote it.
 
 The status file holds: state, switch on/off, current reason, lid state and time of closing, charger state, battery percentage, heat level, end of the notice period, and the last run record (lid shut at, ended at, reason, battery at both ends). The guard writes it by replacing the file in one step.
 
