@@ -29,3 +29,14 @@ Uninstall: `make uninstall-guard` removed the launch file, the guard binary and 
 ## Task 11: heat under load, lid shut, on a desk
 
 Not measured yet. The two ten-minute runs were moved to the end of the app plan, before the tool is first used in a bag. Until the app exists nothing asks the guard to hold the Mac awake, so the heat rules cannot matter yet.
+
+## After the review fixes
+
+The guard was reinstalled with the two review fixes and checked once more with `tools/guard-lid-check.sh hold 60`.
+
+| What | Observed |
+|---|---|
+| Report | "Lid shut 3s after the start, for 194s. The Mac was asleep for 126s, starting 71s after the start." Reason `finished`. |
+| Guard log | `holding -> idle reason=finished lid=shut` at 20:31:14Z, then `still awake with the lid shut; asking for sleep again` at 20:31:19Z. |
+| Power log | Sleep at 22:31:19 local time, at the guard's second request. Wake at 22:33:27 when the lid opened. No sleep after that. |
+| Lid opening seen by the guard | The same guard process that logged `lid=shut` reported `"lidClosed" : false` after the lid was opened. |
