@@ -12,3 +12,16 @@ Measured on the target Mac, on battery, no external display.
 | sleepnow | "Lid shut for 234s. Longest silence in the log: 198s." / "PASS: the Mac slept 6s after the switch was turned off." |
 
 Decision: go on.
+
+## Task 10: the installed guard
+
+| Check | Reported | Result |
+|---|---|---|
+| A, normal finish | "asleep for 193s, starting 66s after the start; reason finished" | pass |
+| B, held awake | not run | skipped: check A already shows the guard holding for its first minute |
+| C, app gone | "asleep for 71s, starting 59s after the start; reason toolProblem" | pass |
+| D, safety stop and latch | "asleep for 11s, starting 91s after the start; reason timeLimit" | pass for the stop; the latch release was not observed |
+
+Check D ran with `--time-limit 60`. The guard log showed `holding -> notice reason=timeLimit` 65 seconds after it began holding and `notice -> stopped reason=timeLimit` 20 seconds later, and the Mac was asleep 91 seconds after the start. What the latch does when the lid opens was not captured: the report was printed before the guard's next tick, and the uninstall that followed removed the log. That behaviour is covered by the unit tests only.
+
+Uninstall: `make uninstall-guard` removed the launch file, the guard binary and `/var/run/lid-awake`, and turned the switch off. `make install-guard` then installed the guard again with the default limits.
