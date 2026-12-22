@@ -40,13 +40,13 @@ When the last session stops working, the app keeps the request alive for a furth
 
 The guard enforces these. They apply while the lid is shut, except the battery rule, which applies in any lid state.
 
-While an external display is in use the Mac is being used as a desktop, and the guard treats the lid as open. Without this, the time rule would put the Mac to sleep two hours into a working day at a monitor.
+While an external display is in use the Mac is being used as a desktop, and the guard treats the lid as open. Without this, the time rule would put the Mac to sleep two hours into a working day at a monitor. The app reports the display state in each request, and the guard keeps the last state it was told, so an app that dies at a desk does not get the Mac put to sleep.
 
 | Rule | Condition | Default |
 |---|---|---|
 | Battery | On battery and charge at or below the floor | 20% |
-| Heat, on battery | macOS heat level at or above 1 (of 0–3) continuously for the window; the window starts no earlier than the lid closing | 180 s |
-| Heat, on charger | macOS heat level at or above 2 | immediate |
+| Heat, any power | macOS heat level at or above 2 (of 0–3) | immediate |
+| Heat, on battery | macOS heat level at or above 1 continuously for the window; the window starts no earlier than the lid closing | 180 s |
 | Time | Lid shut for longer than the limit | 2 hours |
 | App silent | No fresh request for longer than the timeout | 30 s |
 
@@ -125,6 +125,8 @@ Fixed behaviour:
 - On start it turns the switch off, then begins in `idle`.
 - On a termination signal it turns the switch off and exits.
 - macOS restarts it if it exits unexpectedly.
+- On every tick it sets the switch to what its state calls for. This repairs a failed command or a change made by something else.
+- It never turns the switch on when it cannot read the battery, and it treats a lid it cannot read as shut.
 - It never accepts simulated readings. Those exist only in dry-run mode (section 7).
 
 System mechanisms, each to be confirmed on the target Mac in build step 1:
@@ -134,7 +136,7 @@ System mechanisms, each to be confirmed on the target Mac in build step 1:
 | Switch on / off | `/usr/bin/pmset -a disablesleep 1` / `0` |
 | Sleep now | `/usr/bin/pmset sleepnow` |
 | Lid state | `AppleClamshellState` on `IOPMrootDomain` in the I/O registry |
-| External display in use | The I/O registry; the exact entry is identified in build step 3 |
+| External display in use | Reported by the app in its request (`ext`); the guard keeps the last reported state |
 | Battery and charger | IOKit power sources |
 | Heat level | `ProcessInfo.thermalState` (0 nominal, 1 fair, 2 serious, 3 critical) |
 
@@ -154,13 +156,13 @@ System mechanisms, each to be confirmed on the target Mac in build step 1:
 
 | Path | Owner | Written by | Content |
 |---|---|---|---|
-| `/var/run/lid-awake/request/hold` | the user | app | One line: `v1 hold <count>` or `v1 release <reason>` |
+| `/var/run/lid-awake/request/hold` | the user | app | One line: `v1 hold <count> [ext]` or `v1 release <reason> [ext]`; `ext` means an external display is in use |
 | `/var/run/lid-awake/status.json` | root | guard | Current state and the last run record |
 | `/var/log/lid-awake.log` | root | guard | One line per state change, capped at 1 MB |
 
 The guard creates `/var/run/lid-awake/` (root-owned) and the `request/` folder inside it (owned by the user) each time it starts.
 
-The request is fresh when the file was modified within the last 30 seconds by the guard's clock. The guard reads at most 128 bytes, refuses symbolic links, and requires a regular file owned by the configured user. Anything it cannot parse counts as no request.
+The request is fresh when the file was modified within the last 30 seconds by the guard's clock, and not in the future. The guard reads at most 128 bytes, refuses symbolic links, and requires a regular file owned by the configured user. Anything it cannot parse counts as no request.
 
 The status file holds: state, switch on/off, current reason, lid state and time of closing, charger state, battery percentage, heat level, end of the notice period, and the last run record (lid shut at, ended at, reason, battery at both ends). The guard writes it by replacing the file in one step.
 
@@ -168,7 +170,7 @@ App preferences (mode, sounds on/off, message on/off, recipient, last summary sh
 
 ### 4.5 Limits of this structure
 
-- **Who can ask.** The request is a file the user's account writes, so any program running as that user can ask the guard to keep the Mac awake. The safety stops still apply, so the worst case is one lid-shut run of two hours.
+- **Who can ask.** The request is a file the user's account writes, so any program running as that user can ask the guard to keep the Mac awake. The safety stops still apply, so the worst case is one lid-shut run of two hours. A program that also claims an external display switches off the lid-shut rules, and then only the battery rule stops it.
 - **A hung guard.** If the guard freezes without exiting while the switch is on, nothing else turns the switch off. The loop is short and has no network or user input, so no second watchdog is included.
 - **Session records are not a public interface.** `~/.claude/sessions/` is Claude Code's own bookkeeping and can change in any release. The session rules are isolated in the core so a format change is a small fix, and unknown `status` values count as not working.
 
@@ -283,7 +285,8 @@ Each step ends with something that works and is committed and pushed.
 - **The heat level is coarse.** macOS gives four steps, not a temperature, and this Mac exposes no battery temperature to an ordinary process. How the level behaves inside a bag is unknown. The strict on-battery rule, the time limit and the heat log exist because of this.
 - **`waiting` is assumed.** The `busy` and `idle` values were observed on the target Mac. The value written during a permission prompt is assumed to be `waiting` and is checked in build step 4. If it is something else, a waiting session is reported as "finished" until the rule is corrected.
 - **Long tool calls.** Whether a session stays `busy` for the whole of a long-running command is checked in build step 4.
-- **External display detection.** The guard runs outside the user's desktop session, so it has to find external displays through the I/O registry. Which entry is reliable on this Mac is not yet known. If none is, the app reports the display state in its request and the guard uses that.
+- **The display state comes from the app.** The guard runs outside the user's desktop session and has no reliable way to see displays, so it trusts what the app reports. A wrong report of an external display switches off the lid-shut rules; the battery rule still applies.
+- **Whether "sleep now" is needed.** The lid test measures both turning the switch off alone and turning it off followed by "sleep now". If the Mac sleeps by itself once the switch is off, the guard's "sleep now" is redundant and can be removed later.
 
 ## 10. Out of scope
 
