@@ -25,3 +25,7 @@ Decision: go on.
 Check D ran with `--time-limit 60`. The guard log showed `holding -> notice reason=timeLimit` 65 seconds after it began holding and `notice -> stopped reason=timeLimit` 20 seconds later, and the Mac was asleep 91 seconds after the start. What the latch does when the lid opens was not captured: the report was printed before the guard's next tick, and the uninstall that followed removed the log. That behaviour is covered by the unit tests only.
 
 Uninstall: `make uninstall-guard` removed the launch file, the guard binary and `/var/run/lid-awake`, and turned the switch off. `make install-guard` then installed the guard again with the default limits.
+
+## Task 11: heat under load, lid shut, on a desk
+
+Not measured yet. The two ten-minute runs were moved to the end of the app plan, before the tool is first used in a bag. Until the app exists nothing asks the guard to hold the Mac awake, so the heat rules cannot matter yet.
