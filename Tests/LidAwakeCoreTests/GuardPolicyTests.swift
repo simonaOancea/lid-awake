@@ -332,3 +332,70 @@ private func stopped(_ reason: StopReason = .tooWarm) -> GuardState {
     #expect(next.phase == .holding)
     #expect(actions.isEmpty)
 }
+
+// MARK: A sleep that is owed
+
+private let released = Request.release(reason: .finished, externalDisplay: false)
+
+@Test func afterASafetyStopTheGuardKeepsAskingForSleepWhileTheLidStaysShut() {
+    let stop = GuardPolicy.step(inNotice(), readings(lidClosed: true), now: t0.addingTimeInterval(15))
+    #expect(stop.actions == [.switchOff, .sleepNow])
+    #expect(stop.state.sleepOwed)
+    let second = GuardPolicy.step(stop.state, readings(lidClosed: true), now: t0.addingTimeInterval(20))
+    #expect(second.state.phase == .stopped)
+    #expect(second.actions == [.sleepNow])
+    let third = GuardPolicy.step(second.state, readings(lidClosed: true), now: t0.addingTimeInterval(25))
+    #expect(third.actions == [.sleepNow])
+}
+
+@Test func afterANormalEndTheGuardKeepsAskingForSleepWhileTheLidStaysShut() {
+    let end = GuardPolicy.step(holding(lidShutFor: 60), readings(released, lidClosed: true), now: t0)
+    #expect(end.actions == [.switchOff, .sleepNow])
+    let second = GuardPolicy.step(end.state, readings(released, lidClosed: true), now: t0.addingTimeInterval(5))
+    #expect(second.state.phase == .idle)
+    #expect(second.actions == [.sleepNow])
+    let third = GuardPolicy.step(second.state, readings(.none, lidClosed: true), now: t0.addingTimeInterval(10))
+    #expect(third.actions == [.sleepNow])
+}
+
+@Test func anOwedSleepIsSettledOnceTheMacHasSlept() {
+    let stop = GuardPolicy.step(inNotice(), readings(lidClosed: true), now: t0.addingTimeInterval(15))
+    // The next tick comes after a long silence: the Mac was asleep in between.
+    let woke = GuardPolicy.step(stop.state, readings(lidClosed: true), now: t0.addingTimeInterval(15 + 31))
+    #expect(woke.actions.isEmpty)
+    #expect(!woke.state.sleepOwed)
+    #expect(woke.state.phase == .stopped)
+}
+
+@Test func anOwedSleepIsDroppedWhenTheLidOpens() {
+    let end = GuardPolicy.step(holding(lidShutFor: 60), readings(released, lidClosed: true), now: t0)
+    #expect(end.state.sleepOwed)
+    let opened = GuardPolicy.step(end.state, readings(.none), now: t0.addingTimeInterval(5))
+    #expect(opened.actions.isEmpty)
+    #expect(!opened.state.sleepOwed)
+}
+
+@Test func holdingAgainCancelsAnOwedSleep() {
+    let end = GuardPolicy.step(holding(lidShutFor: 60), readings(released, lidClosed: true), now: t0)
+    #expect(end.state.sleepOwed)
+    let again = GuardPolicy.step(end.state, readings(lidClosed: true), now: t0.addingTimeInterval(5))
+    #expect(again.state.phase == .holding)
+    #expect(again.actions == [.switchOn])
+    #expect(!again.state.sleepOwed)
+}
+
+@Test func aShutLidAloneNeverMakesTheGuardAskForSleep() {
+    // No run ended, so nothing is owed: a Mac used with its lid shut is left alone.
+    let first = GuardPolicy.step(GuardState(), readings(.none, lidClosed: true), now: t0)
+    #expect(first.actions.isEmpty)
+    let second = GuardPolicy.step(first.state, readings(.none, lidClosed: true), now: t0.addingTimeInterval(5))
+    #expect(second.actions.isEmpty)
+    #expect(!second.state.sleepOwed)
+}
+
+@Test func aReleaseWithTheLidOpenOwesNoSleep() {
+    let end = GuardPolicy.step(holding(), readings(released), now: t0)
+    #expect(!end.state.sleepOwed)
+    let next = GuardPolicy.step(end.state, readings(released, lidClosed: true), now: t0.addingTimeInterval(5))
+    #expect(next.actions.isEmpty)
+}

@@ -39,3 +39,7 @@ import Testing
     #expect(Request.release(reason: .finished, externalDisplay: false).externalDisplay == false)
     #expect(Request.none.externalDisplay == nil)
 }
+
+@Test func aSilenceOfMoreThanThirtySecondsCountsAsSleep() {
+    #expect(Limits().sleepGap == 30)
+}

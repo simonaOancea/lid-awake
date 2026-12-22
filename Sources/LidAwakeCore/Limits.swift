@@ -17,6 +17,8 @@ public struct Limits: Equatable, Sendable {
     public var requestTimeout: TimeInterval = 30
     /// How long the switch stays on after a safety stop fires, so the app can report it.
     public var noticePeriod: TimeInterval = 15
+    /// A silence between two ticks longer than this means the Mac was asleep in between.
+    public var sleepGap: TimeInterval = 30
 
     public init() {}
 }

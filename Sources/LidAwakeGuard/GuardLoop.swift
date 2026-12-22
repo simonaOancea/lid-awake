@@ -19,8 +19,13 @@ final class GuardLoop {
     /// The display state from the last request that carried one. It outlives a
     /// silent app, so a crash at a desk with a monitor never sleeps the Mac.
     private var externalDisplay = false
+    /// The last valid hold and when its file was written. A request that cannot
+    /// be read on one tick is not silence: this hold stands until it is older
+    /// than the timeout, counted from when the app wrote it.
+    private var lastHold: (request: Request, modified: Date)?
     private var lastHeatLevel: Int?
     private var statusWriteFailed = false
+    private var lidReadFailed = false
 
     init(configuration: Configuration, sensors: Sensors, sleepSwitch: SleepSwitch, log: GuardLog) {
         self.configuration = configuration
@@ -41,11 +46,39 @@ final class GuardLoop {
     }
 
     func tick(now: Date = Date()) {
-        let request = RequestReader.read(path: configuration.requestPath, ownerUID: configuration.ownerUID,
-                                         now: now, timeout: configuration.limits.requestTimeout)
+        let timeout = configuration.limits.requestTimeout
+        let read = RequestReader.readDetailed(path: configuration.requestPath, ownerUID: configuration.ownerUID,
+                                              now: now, timeout: timeout)
+        var request = read.request
+        switch request {
+        case .hold:
+            if let modified = read.modified { lastHold = (request, modified) }
+        case .release:
+            lastHold = nil
+        case .none:
+            // A file caught half-written, or missing for a moment, reads as no
+            // request. The app has only gone silent once its last hold is too old.
+            if let last = lastHold,
+               (-RequestReader.futureSkew...timeout).contains(now.timeIntervalSince(last.modified)) {
+                request = last.request
+            } else {
+                lastHold = nil
+            }
+        }
         if let reported = request.externalDisplay { externalDisplay = reported }
+
+        // Without the lid the guard cannot tell a bag from a desk. It does not
+        // hold, and because the lid then counts as open, it never sleeps the Mac.
+        let lid = sensors.lidClosed()
+        if lid == nil {
+            if !lidReadFailed { log.write("cannot read the lid; not holding", now: now) }
+            request = .none
+            lastHold = nil
+        }
+        lidReadFailed = lid == nil
+
         let power = sensors.power()
-        let readings = Readings(request: request, lidClosed: sensors.lidClosed(), externalDisplay: externalDisplay,
+        let readings = Readings(request: request, lidClosed: lid ?? false, externalDisplay: externalDisplay,
                                 onCharger: power.onCharger, batteryPercent: power.batteryPercent,
                                 heatLevel: sensors.heatLevel())
 
@@ -54,7 +87,16 @@ final class GuardLoop {
         // The guard owns the switch: it sets it to what the state calls for on
         // every tick, which also repairs a failed command or an outside change.
         if sleepSwitch.isOn != next.switchOn { sleepSwitch.set(on: next.switchOn) }
-        if actions.contains(.sleepNow) { sleepSwitch.sleepNow() }
+        if actions.contains(.sleepNow) {
+            if sleepSwitch.isOn == true {
+                // The Mac refuses to sleep while the switch is on. The sleep
+                // stays owed, and the policy asks for it again on the next tick.
+                log.write("sleep postponed: the switch is still on", now: now)
+            } else {
+                if state.sleepOwed { log.write("still awake with the lid shut; asking for sleep again", now: now) }
+                sleepSwitch.sleepNow()
+            }
+        }
 
         if next.phase != state.phase || next.reason != state.reason {
             // A run that ended on this tick explains a return to idle.

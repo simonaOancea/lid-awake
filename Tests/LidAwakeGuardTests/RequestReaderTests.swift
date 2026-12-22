@@ -75,3 +75,14 @@ private func read(_ path: String, owner: uid_t = getuid(), now: Date = Date()) -
     write("please stay awake", to: directory + "/hold")
     #expect(read(directory + "/hold") == .none)
 }
+
+@Test func reportsWhenTheRequestWasWritten() {
+    let directory = makeTemporaryDirectory(); defer { try? FileManager.default.removeItem(atPath: directory) }
+    let now = Date()
+    write("v1 hold 1", to: directory + "/hold", modified: now.addingTimeInterval(-10))
+    let reading = RequestReader.readDetailed(path: directory + "/hold", ownerUID: getuid(), now: now, timeout: 30)
+    #expect(reading.request == hold)
+    #expect(abs((reading.modified ?? .distantPast).timeIntervalSince(now.addingTimeInterval(-10))) < 1)
+    let missing = RequestReader.readDetailed(path: directory + "/nothing", ownerUID: getuid(), now: now, timeout: 30)
+    #expect(missing == RequestReader.Reading(request: .none, modified: nil))
+}

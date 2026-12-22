@@ -25,7 +25,10 @@ public enum GuardPolicy {
             next.phase = .idle
             next.reason = nil
             actions.append(.switchOff)
-            if readings.lidShut { actions.append(.sleepNow) }
+            if readings.lidShut {
+                actions.append(.sleepNow)
+                next.sleepOwed = true
+            }
         }
         func safetyStop() -> StopReason? {
             if readings.heatLevel >= limits.heatImmediateLevel { return .tooWarm }
@@ -34,7 +37,14 @@ public enum GuardPolicy {
             return nil
         }
 
-        // 1. Lid. Opening the lid ends latches and every lid-shut timer.
+        // 0. A silence since the last tick longer than `sleepGap` means the Mac
+        //    was asleep in between, so a sleep the guard still owed has happened.
+        if let last = state.lastTickAt, now.timeIntervalSince(last) > limits.sleepGap {
+            next.sleepOwed = false
+        }
+        next.lastTickAt = now
+
+        // 1. Lid. Opening the lid ends latches, every lid-shut timer and an owed sleep.
         if readings.lidShut {
             if next.lidShutSince == nil {
                 next.lidShutSince = now
@@ -57,6 +67,7 @@ public enum GuardPolicy {
             }
             next.lidShutSince = nil
             next.batteryAtShut = nil
+            next.sleepOwed = false
         }
 
         // 2. The on-battery heat window only runs while the lid is shut.
@@ -77,6 +88,7 @@ public enum GuardPolicy {
                 } else {
                     next.phase = .holding
                     next.reason = nil
+                    next.sleepOwed = false
                     actions.append(.switchOn)
                 }
             } else {
@@ -112,12 +124,21 @@ public enum GuardPolicy {
                 record(next.reason ?? .toolProblem)
                 next.phase = .stopped
                 next.noticeEndsAt = nil
+                next.sleepOwed = true
                 actions.append(.switchOff)
                 actions.append(.sleepNow)
             }
 
         case .stopped:
             break
+        }
+
+        // 4. One "sleep now" can fail or be refused. While the sleep is owed and
+        //    the lid is still shut, ask again on every tick. Nothing is owed unless
+        //    the guard itself ended a lid-shut run, so a Mac that is simply used
+        //    with its lid shut is never put to sleep.
+        if next.sleepOwed && readings.lidShut && !next.switchOn && !actions.contains(.sleepNow) {
+            actions.append(.sleepNow)
         }
 
         return (next, actions)

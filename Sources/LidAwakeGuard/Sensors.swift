@@ -5,7 +5,8 @@ import IOKit.ps
 /// What the guard measures itself. The display state is not here: the app
 /// reports it in the request, because the guard runs outside the desktop session.
 protocol Sensors {
-    func lidClosed() -> Bool
+    /// Nil when the lid cannot be read.
+    func lidClosed() -> Bool?
     func power() -> (onCharger: Bool, batteryPercent: Int)
     /// 0 nominal, 1 fair, 2 serious, 3 critical.
     func heatLevel() -> Int
@@ -22,9 +23,8 @@ func powerRootProperty(_ key: String) -> Any? {
 /// The Mac's real sensors. Every reading that cannot be taken falls back to
 /// the value that makes the guard stricter.
 struct SystemSensors: Sensors {
-    func lidClosed() -> Bool {
-        // Unknown counts as closed, so the lid-shut rules apply.
-        (powerRootProperty("AppleClamshellState") as? Bool) ?? true
+    func lidClosed() -> Bool? {
+        powerRootProperty("AppleClamshellState") as? Bool
     }
 
     func power() -> (onCharger: Bool, batteryPercent: Int) {
@@ -51,12 +51,13 @@ struct SystemSensors: Sensors {
 /// Fixed readings for dry runs and tests.
 final class FakeSensors: Sensors {
     var readings: FakeReadings
+    var lidUnreadable = false
 
     init(_ readings: FakeReadings) {
         self.readings = readings
     }
 
-    func lidClosed() -> Bool { readings.lidClosed }
+    func lidClosed() -> Bool? { lidUnreadable ? nil : readings.lidClosed }
     func power() -> (onCharger: Bool, batteryPercent: Int) { (readings.onCharger, readings.batteryPercent) }
     func heatLevel() -> Int { readings.heatLevel }
 }

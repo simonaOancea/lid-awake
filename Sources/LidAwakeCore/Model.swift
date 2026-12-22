@@ -85,6 +85,11 @@ public struct GuardState: Equatable, Sendable {
     public var heatSince: Date? = nil
     public var noticeEndsAt: Date? = nil
     public var lastRun: RunRecord? = nil
+    /// The guard told the Mac to sleep and has not yet seen it happen. While
+    /// this is set and the lid stays shut, the guard asks again on every tick.
+    public var sleepOwed = false
+    /// When the previous tick ran. A long silence since then means the Mac slept.
+    public var lastTickAt: Date? = nil
 
     public init() {}
 
