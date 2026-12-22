@@ -17,3 +17,34 @@ build:
 
 test:
 	swift test $(TEST_FLAGS)
+
+# --- the guard (root) --------------------------------------------------------
+
+LABEL := com.simonaoancea.lid-awake.guard
+GUARD_BIN := /Library/PrivilegedHelperTools/$(LABEL)
+GUARD_PLIST := /Library/LaunchDaemons/$(LABEL).plist
+# Extra guard arguments for a test install, e.g. make install-guard GUARD_ARGS="--time-limit 120"
+GUARD_ARGS ?=
+
+.PHONY: dry-run install-guard uninstall-guard
+
+dry-run:
+	swift run lid-awake-guard --dry-run $(GUARD_ARGS)
+
+# Run this as yourself. It asks for your password once, for the root-owned parts.
+install-guard: build
+	support/make-guard-plist.sh $$(id -u) .build/guard.plist $(GUARD_ARGS)
+	sudo install -d -o root -g wheel -m 0755 /Library/PrivilegedHelperTools
+	sudo install -o root -g wheel -m 0755 .build/release/lid-awake-guard $(GUARD_BIN)
+	sudo install -o root -g wheel -m 0644 .build/guard.plist $(GUARD_PLIST)
+	-sudo launchctl bootout system/$(LABEL) 2>/dev/null
+	sleep 1
+	sudo launchctl bootstrap system $(GUARD_PLIST)
+	sleep 6
+	cat /var/run/lid-awake/status.json
+
+uninstall-guard:
+	-sudo launchctl bootout system/$(LABEL) 2>/dev/null
+	sudo /usr/bin/pmset -a disablesleep 0
+	sudo rm -f $(GUARD_BIN) $(GUARD_PLIST) /var/log/lid-awake.log /var/log/lid-awake.log.1 /var/log/lid-awake.err
+	sudo rm -rf /var/run/lid-awake
