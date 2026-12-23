@@ -17,12 +17,18 @@ func contents(of path: String) -> String? {
     FileManager.default.contents(atPath: path).map { String(decoding: $0, as: UTF8.self) }
 }
 
-/// Preferences in a domain of their own, removed again when the test ends.
-final class TemporaryPreferences {
-    let suite = "lid-awake-tests-" + UUID().uuidString
-    private(set) lazy var preferences = Preferences(suite: suite)
+/// A preference store that lives in memory, so that running the tests leaves
+/// nothing in the owner's preferences folder.
+final class MemoryStore: PreferenceStore {
+    private var values: [String: Any] = [:]
 
-    deinit { UserDefaults.standard.removePersistentDomain(forName: suite) }
+    func object(forKey key: String) -> Any? { values[key] }
+    func set(_ value: Any?, forKey key: String) { values[key] = value }
+}
+
+final class TemporaryPreferences {
+    let store = MemoryStore()
+    private(set) lazy var preferences = Preferences(store: store)
 }
 
 /// 2026-12-23 14:00:00 UTC.

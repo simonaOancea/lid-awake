@@ -22,7 +22,7 @@ import Testing
     temporary.preferences.lastSummaryFor = testStart
     temporary.preferences.lastRunLine = "43 min, Claude finished 14:10"
 
-    let again = Preferences(suite: temporary.suite)
+    let again = Preferences(store: temporary.store)
     #expect(again.modeOn == false)
     #expect(again.soundsOn == false)
     #expect(again.messageOn)
@@ -43,4 +43,16 @@ func onlyAPlainRecipientIsUsable(recipient: String, usable: Bool) {
     #expect(Preferences.usesStandardDefaults(suite: own, ownIdentifier: own))
     #expect(!Preferences.usesStandardDefaults(suite: own + ".dry-run", ownIdentifier: own))
     #expect(!Preferences.usesStandardDefaults(suite: own, ownIdentifier: nil))
+}
+
+@Test func aStoreWithOtherThingsInItFallsBackToTheDefaults() {
+    // `defaults write` by hand can leave a value of the wrong kind behind.
+    let store = MemoryStore()
+    store.set("yes", forKey: "modeOn")
+    store.set(7, forKey: "recipient")
+    store.set("soon", forKey: "lastSummaryFor")
+    let preferences = Preferences(store: store)
+    #expect(preferences.modeOn)
+    #expect(preferences.recipient == "")
+    #expect(preferences.lastSummaryFor == nil)
 }

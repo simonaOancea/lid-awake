@@ -1,18 +1,30 @@
 import Foundation
 
+/// Where preferences are kept. The app keeps them in the owner's defaults;
+/// tests keep them in memory.
+protocol PreferenceStore: AnyObject {
+    func object(forKey key: String) -> Any?
+    func set(_ value: Any?, forKey key: String)
+}
+
+extension UserDefaults: PreferenceStore {}
+
 /// The owner's choices, and what the app must remember across restarts. Spec 4.4.
 final class Preferences {
     static let installedSuite = "com.simonaoancea.lid-awake"
 
-    private let defaults: UserDefaults
+    private let store: PreferenceStore
 
-    init(suite: String) {
+    init(store: PreferenceStore) {
+        self.store = store
+    }
+
+    convenience init(suite: String) {
         if Preferences.usesStandardDefaults(suite: suite, ownIdentifier: Bundle.main.bundleIdentifier) {
-            defaults = .standard
+            self.init(store: UserDefaults.standard)
         } else {
-            defaults = UserDefaults(suiteName: suite) ?? .standard
+            self.init(store: UserDefaults(suiteName: suite) ?? .standard)
         }
-        defaults.register(defaults: ["modeOn": true, "soundsOn": true, "messageOn": false])
     }
 
     /// Inside the installed app the suite is the app's own domain. macOS refuses
@@ -22,37 +34,37 @@ final class Preferences {
     }
 
     var modeOn: Bool {
-        get { defaults.bool(forKey: "modeOn") }
-        set { defaults.set(newValue, forKey: "modeOn") }
+        get { store.object(forKey: "modeOn") as? Bool ?? true }
+        set { store.set(newValue, forKey: "modeOn") }
     }
 
     var soundsOn: Bool {
-        get { defaults.bool(forKey: "soundsOn") }
-        set { defaults.set(newValue, forKey: "soundsOn") }
+        get { store.object(forKey: "soundsOn") as? Bool ?? true }
+        set { store.set(newValue, forKey: "soundsOn") }
     }
 
     /// "Message my phone" is ticked. Nothing is sent without a recipient.
     var messageOn: Bool {
-        get { defaults.bool(forKey: "messageOn") }
-        set { defaults.set(newValue, forKey: "messageOn") }
+        get { store.object(forKey: "messageOn") as? Bool ?? false }
+        set { store.set(newValue, forKey: "messageOn") }
     }
 
     /// A phone number or an Apple ID email, as the owner typed it.
     var recipient: String {
-        get { defaults.string(forKey: "recipient") ?? "" }
-        set { defaults.set(newValue.trimmingCharacters(in: .whitespacesAndNewlines), forKey: "recipient") }
+        get { store.object(forKey: "recipient") as? String ?? "" }
+        set { store.set(newValue.trimmingCharacters(in: .whitespacesAndNewlines), forKey: "recipient") }
     }
 
     /// The end of the last run whose summary was shown.
     var lastSummaryFor: Date? {
-        get { defaults.object(forKey: "lastSummaryFor") as? Date }
-        set { defaults.set(newValue, forKey: "lastSummaryFor") }
+        get { store.object(forKey: "lastSummaryFor") as? Date }
+        set { store.set(newValue, forKey: "lastSummaryFor") }
     }
 
     /// The menu's "Last lid-shut run" line.
     var lastRunLine: String? {
-        get { defaults.string(forKey: "lastRunLine") }
-        set { defaults.set(newValue, forKey: "lastRunLine") }
+        get { store.object(forKey: "lastRunLine") as? String }
+        set { store.set(newValue, forKey: "lastRunLine") }
     }
 
     /// What a recipient must look like before anything is sent to it.
