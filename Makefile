@@ -39,6 +39,7 @@ install-guard: build
 	sudo install -o root -g wheel -m 0644 .build/guard.plist $(GUARD_PLIST)
 	-sudo launchctl bootout system/$(LABEL) 2>/dev/null
 	sleep 1
+	sudo rm -f /var/run/lid-awake/status.json
 	sudo launchctl bootstrap system $(GUARD_PLIST)
 	sleep 6
 	cat /var/run/lid-awake/status.json
@@ -59,3 +60,37 @@ APP_ARGS ?=
 # Meets `make dry-run` in its temporary folder. Sends no message.
 dry-run-app:
 	swift run lid-awake --dry-run $(APP_ARGS)
+
+APP_LABEL := com.simonaoancea.lid-awake
+APP := $(HOME)/Applications/lid-awake.app
+APP_PLIST := $(HOME)/Library/LaunchAgents/$(APP_LABEL).plist
+APP_ERRORS := $(HOME)/Library/Logs/lid-awake.err
+
+.PHONY: app install-app uninstall-app install uninstall
+
+app: build
+	support/make-app.sh .build/release/lid-awake .build
+
+# No password needed: everything goes into your own folders.
+install-app: app
+	-launchctl bootout gui/$$(id -u)/$(APP_LABEL) 2>/dev/null
+	mkdir -p "$(HOME)/Applications" "$(HOME)/Library/LaunchAgents" "$(HOME)/Library/Logs"
+	rm -rf "$(APP)"
+	cp -R .build/lid-awake.app "$(APP)"
+	support/make-agent-plist.sh "$(APP)/Contents/MacOS/lid-awake" "$(APP_ERRORS)" "$(APP_PLIST)"
+	sleep 1
+	launchctl bootstrap gui/$$(id -u) "$(APP_PLIST)"
+	sleep 3
+	tail -n 3 "$(HOME)/Library/Logs/lid-awake.log"
+
+uninstall-app:
+	-launchctl bootout gui/$$(id -u)/$(APP_LABEL) 2>/dev/null
+	rm -rf "$(APP)"
+	rm -f "$(APP_PLIST)" "$(HOME)/Library/Logs/lid-awake.log" "$(HOME)/Library/Logs/lid-awake.log.1" "$(APP_ERRORS)"
+	-defaults delete $(APP_LABEL) 2>/dev/null
+
+# --- both --------------------------------------------------------------------
+
+install: install-app install-guard
+
+uninstall: uninstall-app uninstall-guard
