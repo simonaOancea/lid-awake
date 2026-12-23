@@ -57,3 +57,19 @@ Checked on 23 Dec 2026 with Claude Code 2.1.322.
 | Installed app | `make install-app` needed no password. The app's log said `idle -> asking working=1`; one second later the guard's said `idle -> holding reason=none lid=open`, and `pmset -g` showed `SleepDisabled 1`. |
 | App killed, lid open | `pkill -9 -x lid-awake`: a new process 12 s later, a second `started` line in the app's log, no `toolProblem` in the guard's, the guard still `holding`. |
 | Reinstall while working | The old copy logged `quitting; request released`; the guard went `holding -> idle` and, five seconds later, `idle -> holding` for the new copy. |
+
+## Real use: the Mac woke itself with the lid shut (23 Dec 2026)
+
+Seen in the logs, not staged. It led to the rule "a hold never starts with the lid already shut" (spec 3.1).
+
+| Time | What happened |
+| --- | --- |
+| 10:00:23 | The lid was shut with no session working. Power log: `Clamshell Sleep`. |
+| 10:00 to 10:34 | Three `DarkWake` entries of 2 to 6 seconds each (`rtc/Maintenance`, `rtc/SleepService`). |
+| 10:34:01 | Another `DarkWake`. A session picked up a finished background task. App: `idle -> asking working=1`. |
+| 10:34:06 | Guard: `idle -> holding reason=none lid=shut`. Power log: a `DarkWake` lasting 100 seconds. |
+| 10:34:41 | App: `sound: finished`, `asking -> grace working=0 waiting=0 lid=shut`. |
+| 10:35:46 | Guard: `holding -> idle reason=finished lid=shut`. Power log: `Software Sleep`. |
+| 10:37:13 | The lid was opened. The panel said `Lid shut 10:00 – 10:35. Awake 35 min.`, which was wrong: the Mac had been held awake for 100 seconds. |
+
+After the change, the same case in `tools/dry-run-together.sh`: a second made-up session starts with the lid already shut, the app logs `not holding: work began with the lid already shut working=1`, and the guard logs no second `idle -> holding`. The script printed ten `ok` lines and `PASS`. With the rule in place the lid-shut time and the awake time are the same again, so the panel's wording stands. Not yet seen on a real lid: the refusal during a real background wake.

@@ -61,6 +61,10 @@ private func summaries(_ effects: [AppEffect]) -> [Summary] {
     effects.compactMap { if case .show(let summary) = $0 { return summary } else { return nil } }
 }
 
+private func logs(_ effects: [AppEffect]) -> [String] {
+    effects.compactMap { if case .log(let line) = $0 { return line } else { return nil } }
+}
+
 private let run = RunRecord(lidShutAt: t0.addingTimeInterval(-2_580), endedAt: t0.addingTimeInterval(-600),
                             reason: .finished, batteryAtShut: 78, batteryAtEnd: 71)
 
@@ -134,7 +138,7 @@ private let run = RunRecord(lidShutAt: t0.addingTimeInterval(-2_580), endedAt: t
 }
 
 @Test func aClockSetBackDoesNotSilenceTheRequest() {
-    let (_, effects) = play([(100, readings(working: 1)), (40, readings(working: 1))])
+    let (_, effects) = play([(100, readings(working: 1, status: openAndIdle(100))), (40, readings(working: 1))])
     #expect(requests(effects[1]).count == 1)
 }
 
@@ -316,12 +320,116 @@ private let run = RunRecord(lidShutAt: t0.addingTimeInterval(-2_580), endedAt: t
     #expect(summaries(effects[0]).first?.lines[1] == "You opened the lid. 2 sessions were still working. Battery 78% → 77%.")
 }
 
+// MARK: A lid that is already shut. Spec 3.1: a hold never starts with the lid shut.
+
+/// What the guard writes at `second`: idle, the lid shut.
+private func shutAndIdle(_ second: TimeInterval) -> Status {
+    status(.idle, lidClosed: true, now: t0.addingTimeInterval(second), age: 0)
+}
+
+/// What the guard writes at `second`: idle, the lid open.
+private func openAndIdle(_ second: TimeInterval) -> Status {
+    status(.idle, now: t0.addingTimeInterval(second), age: 0)
+}
+
+@Test func workThatBeginsWithTheLidAlreadyShutIsNotHeld() {
+    let steps = (0...12).map { (TimeInterval($0), readings(working: 1, status: shutAndIdle(TimeInterval($0)))) }
+    let (state, effects) = play(steps)
+    #expect(effects.allSatisfy { requests($0).isEmpty })
+    #expect(state.phase == .idle)
+}
+
+@Test func theRefusalIsLoggedOnceForAsLongAsItLasts() {
+    let steps = (0...12).map { (TimeInterval($0), readings(working: 2, status: shutAndIdle(TimeInterval($0)))) }
+    let (_, effects) = play(steps)
+    #expect(effects.flatMap(logs) == ["not holding: work began with the lid already shut working=2"])
+}
+
+@Test func aSecondRefusalIsLoggedAgain() {
+    let (_, effects) = play([(0, readings(working: 1, status: shutAndIdle(0))), (1, readings(status: shutAndIdle(1))),
+                             (2, readings(working: 1, status: shutAndIdle(2)))])
+    #expect(effects.flatMap(logs).count == 2)
+}
+
+@Test func openingTheLidLetsTheWorkBeHeld() {
+    let (state, effects) = play([(0, readings(working: 1, status: shutAndIdle(0))),
+                                 (1, readings(working: 1, status: openAndIdle(1)))])
+    #expect(requests(effects[0]).isEmpty)
+    #expect(requests(effects[1]) == [.hold(count: 1, externalDisplay: false)])
+    #expect(state.phase == .asking)
+}
+
+@Test func aHoldThatBeganWithTheLidOpenGoesOnWhenItShuts() {
+    // At 5 s the lid is shut and the guard has not even answered yet. The request is already out, so it stays.
+    let held = status(.holding, lidClosed: true, now: t0.addingTimeInterval(10))
+    let (state, effects) = play([(0, readings(working: 1)), (5, readings(working: 1, status: shutAndIdle(5))),
+                                 (10, readings(working: 1, status: held))])
+    #expect(effects.flatMap(requests) == Array(repeating: .hold(count: 1, externalDisplay: false), count: 3))
+    #expect(state.phase == .asking)
+}
+
+@Test func workThatResumesInTheGracePeriodIsStillHeldWithTheLidShut() {
+    func held(_ second: TimeInterval) -> Status { status(.holding, lidClosed: true, now: t0.addingTimeInterval(second)) }
+    let (state, effects) = play([(0, readings(working: 1)), (5, readings(status: held(5))),
+                                 (30, readings(working: 1, status: held(30)))])
+    #expect(requests(effects[2]) == [.hold(count: 1, externalDisplay: false)])
+    #expect(state.phase == .asking)
+}
+
+@Test func aRestartedAppGoesOnWithAHoldTheGuardStillHas() {
+    // The app was killed with the lid shut and started again. The guard is still holding: that hold is kept.
+    let (state, effects) = play([(0, readings(working: 1, status: status(.holding, lidClosed: true)))])
+    #expect(requests(effects[0]) == [.hold(count: 1, externalDisplay: false)])
+    #expect(state.phase == .asking)
+}
+
+@Test func aLidShutAtAnExternalDisplayDoesNotStopAHoldFromStarting() {
+    let (state, effects) = play([(0, readings(working: 1, ext: true, status: shutAndIdle(0)))])
+    #expect(requests(effects[0]) == [.hold(count: 1, externalDisplay: true)])
+    #expect(state.phase == .asking)
+}
+
+@Test func afterASleepWhatTheGuardWroteBeforeItStartsNothing() {
+    // Awake at 0 s and 1 s, asleep until 9 s. The status on disk was written at 1 s, with the lid still open.
+    let before = openAndIdle(1)
+    let (state, effects) = play([(0, readings()), (1, readings(status: before)),
+                                 (9, readings(working: 1, status: before)), (10, readings(working: 1, status: before)),
+                                 (11, readings(working: 1, status: shutAndIdle(11)))])
+    #expect(effects.allSatisfy { requests($0).isEmpty })
+    #expect(state.phase == .idle)
+}
+
+@Test func afterASleepAHoldTheGuardReportedBeforeItIsNotTakenUp() {
+    // The guard still said "holding" at 1 s, then released and let the Mac sleep.
+    let before = status(.holding, lidClosed: true, now: t0.addingTimeInterval(1), age: 0)
+    let (state, effects) = play([(0, readings()), (1, readings(status: before)), (9, readings(working: 1, status: before))])
+    #expect(effects.allSatisfy { requests($0).isEmpty })
+    #expect(state.phase == .idle)
+}
+
+@Test func afterASleepTheFirstNewStatusWithTheLidOpenStartsTheHold() {
+    let before = openAndIdle(1)
+    let (_, effects) = play([(0, readings()), (1, readings(status: before)), (9, readings(working: 1, status: before)),
+                             (10, readings(working: 1, status: openAndIdle(10)))])
+    #expect(requests(effects[2]).isEmpty)
+    #expect(requests(effects[3]) == [.hold(count: 1, externalDisplay: false)])
+}
+
+@Test func aClockSetBackCountsAsASilenceToo() {
+    let (_, effects) = play([(100, readings(status: openAndIdle(100))), (40, readings(working: 1, status: openAndIdle(39))),
+                             (41, readings(working: 1, status: openAndIdle(41)))])
+    #expect(requests(effects[1]).isEmpty)
+    #expect(requests(effects[2]).count == 1)
+}
+
 // MARK: A guard that is not there
 
-@Test func withoutAStatusNothingIsPlayedSentOrShownButTheRequestGoesOut() {
-    let (_, effects) = play([(0, readings(working: 1, status: nil)), (5, readings(status: nil))])
-    #expect(requests(effects[0]).count == 1)
+@Test func withoutAStatusNothingIsAskedPlayedSentOrShown() {
+    // Without the guard nobody can say where the lid is, and nobody would act on the request.
+    let (state, effects) = play([(0, readings(working: 1, status: nil)), (5, readings(status: nil))])
+    #expect(effects.allSatisfy { requests($0).isEmpty })
     #expect(effects.allSatisfy { sounds($0).isEmpty && messages($0).isEmpty && summaries($0).isEmpty })
+    #expect(state.phase == .idle)
 }
 
 @Test func anOldStatusIsNotBelieved() {
@@ -360,6 +468,13 @@ private func menu(_ steps: [(TimeInterval, AppReadings)], from start: AppState =
     // With the lid open those limits do not apply anyway, so the usual line stays.
     #expect(menu([(0, readings(working: 1, ext: true, status: status(.holding)))]).headline
             == "Awake: 1 session working")
+}
+
+@Test func workThatIsNotHeldIsStillCounted() {
+    // After a wake the app waits for the guard's first new status before it asks. The work is shown meanwhile.
+    let before = openAndIdle(1)
+    #expect(menu([(0, readings()), (1, readings(status: before)), (9, readings(working: 1, status: before))])
+            == MenuModel(icon: .idle, headline: "1 session working"))
 }
 
 @Test func askingBeforeTheGuardAnswersDoesNotClaimToHold() {

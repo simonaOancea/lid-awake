@@ -65,6 +65,11 @@ public struct AppState: Equatable, Sendable {
     public var lastTickAt: Date? = nil
     /// After a start or a wake the guard gets until this moment to report before it counts as missing.
     public var guardExcusedUntil: Date? = nil
+    /// The last silence between ticks ended here. The Mac may have slept through it, so a status
+    /// the guard wrote before this moment is not trusted to start a hold.
+    public var statusNotBefore: Date? = nil
+    /// Work is going on that is not held because it began with the lid already shut. Logged once.
+    public var refused = false
 
     public init() {}
 }
@@ -109,6 +114,8 @@ public enum AppPolicy {
     public static let wakeGap: TimeInterval = 10
     /// After a start or a wake, the guard is not reported missing for this long.
     public static let guardExcuse: TimeInterval = 15
+    /// The app ticks every second. A silence longer than this may have been a sleep.
+    public static let sleepGap: TimeInterval = 3
 
     /// The status, if the guard wrote it recently enough to be believed.
     public static func fresh(_ status: Status?, now: Date) -> Status? {
@@ -128,6 +135,9 @@ public enum AppPolicy {
         } else {
             next.guardExcusedUntil = now.addingTimeInterval(guardExcuse)
         }
+        if let last = state.lastTickAt, now < last || now.timeIntervalSince(last) > sleepGap {
+            next.statusNotBefore = now
+        }
         next.lastTickAt = now
 
         let status = fresh(readings.status, now: now)
@@ -137,6 +147,15 @@ public enum AppPolicy {
         let working = readings.sessions.working.count
         let waiting = readings.sessions.waiting
         let ext = readings.externalDisplay
+
+        // A hold never starts with the lid already shut: a Mac that went to sleep stays asleep
+        // until the lid is opened. Spec 3.1. Only the guard knows where the lid is, so a hold
+        // starts on its word alone, and only on what it wrote after the last possible sleep.
+        // A hold the guard still has (the app was restarted) is not a new one.
+        let sinceTheSilence = status.flatMap { known in
+            next.statusNotBefore.map { known.updatedAt >= $0 } ?? true ? known : nil
+        }
+        let mayStart = sinceTheSilence.map { $0.phase == .holding || !lidShut } ?? false
 
         func write(_ request: Request) {
             effects.append(.write(request))
@@ -157,11 +176,21 @@ public enum AppPolicy {
             next.phase = .off
             next.graceEndsAt = nil
         } else if working > 0 {
-            next.phase = .asking
-            next.count = working
-            next.graceEndsAt = nil
-            hold()
+            if next.phase == .asking || next.phase == .grace || mayStart {
+                next.phase = .asking
+                next.count = working
+                next.graceEndsAt = nil
+                next.refused = false
+                hold()
+            } else {
+                next.phase = .idle
+                if sinceTheSilence != nil, !next.refused {
+                    effects.append(.log("not holding: work began with the lid already shut working=\(working)"))
+                    next.refused = true
+                }
+            }
         } else {
+            next.refused = false
             switch next.phase {
             case .asking:
                 next.phase = .grace
@@ -276,7 +305,7 @@ public enum AppPolicy {
             let what = readings.sessions.waiting.isEmpty ? "Claude finished" : "Claude is waiting for your answer"
             return MenuModel(icon: status.switchOn ? .holding(0) : .idle, headline: "\(what): releasing in \(left) s")
         case .idle, .off:
-            return MenuModel(icon: .idle, headline: "On: nothing is working")
+            return MenuModel(icon: .idle, headline: working > 0 ? Wording.working(working) : "On: nothing is working")
         }
     }
 }

@@ -36,6 +36,8 @@ With the lid open this has one visible effect: Sleep in the Apple menu is unavai
 
 When the last session stops working, the app keeps the request alive for a further 60 seconds (the grace period) and then releases it. If a session starts working again inside the grace period, the release is cancelled.
 
+**A hold never starts with the lid already shut** (owner's decision, 23 Dec 2026). The Mac is kept awake only if a session was already working when the lid was shut. Once the Mac has gone to sleep it stays asleep until the lid is opened, even if a session gets new work during one of macOS's background wakes. The decision followed a real case that morning: the lid had been shut for 34 minutes with nothing working, macOS woke the Mac for maintenance, a session picked up a finished background task, and the Mac was held awake for 100 seconds.
+
 ### 3.2 Safety stops
 
 The guard enforces these. They apply while the lid is shut, except the battery rule, which applies in any lid state.
@@ -151,7 +153,7 @@ System mechanisms, each to be confirmed on the target Mac in build step 1:
   - A record whose process is gone, or whose process start time does not match the record, is ignored. The start is compared with the record's `procStart`; when that cannot be read, the process must have started no later than the session did. (app plan)
   - A record that cannot be read for a moment keeps its last value for 15 seconds, so a file caught half-written does not look like the end of the work. (app plan)
   - A session that has been `busy` for more than 10 minutes with no `caffeinate` child is logged as a disagreement. This does not change the decision.
-- **Requester.** While the mode is On and a session is working, or the grace period is running, it rewrites the request every 5 seconds. Otherwise it writes a release once. Switching to Off, or quitting, writes `release off` once. Every write goes to a second file that is renamed over the request. (app plan)
+- **Requester.** While the mode is On and a session is working, or the grace period is running, it rewrites the request every 5 seconds. A new hold starts only when the guard's status says the lid is open (or closed at an external display), or says the guard is already holding, which is the case after the app was restarted. The status must have been written after the last silence of more than 3 seconds between the app's one-second ticks, because the Mac may have slept through that silence. Without a believable status nothing is asked. Work that is refused is logged once (section 3.1). Otherwise it writes a release once. Switching to Off, or quitting, writes `release off` once. Every write goes to a second file that is renamed over the request. (app plan)
 - **Reporter.** The menu bar state, the lid-open summary, the sounds and the iMessage (section 5). The app takes the lid state from the guard's status file. A status older than 20 seconds means the guard is not running: the menu says so, and nothing is played or sent. (app plan)
 - **Restart.** macOS restarts the app if it crashes, so a crash normally heals itself before the guard's 30-second timeout. A second copy of the app exits at once. (app plan)
 

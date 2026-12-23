@@ -11,6 +11,9 @@ packaged product. Read "Things to know" before installing it on yours.
 
 - **Holds.** While at least one Claude Code session is running a turn, the Mac
   stays awake with the lid shut. A session waiting at the prompt does not count.
+- **Only if Claude was working when you shut the lid.** A Mac that went to
+  sleep stays asleep until you open it, even if a session gets new work during
+  one of macOS's background wakes.
 - **Lets go.** One minute after the last session stops, the Mac sleeps.
 - **Stops for safety**, whatever the sessions are doing (one exception: at an
   external display, see "Things to know"):

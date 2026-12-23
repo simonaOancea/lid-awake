@@ -94,10 +94,28 @@ private let later = RunRecord(lidShutAt: testStart.addingTimeInterval(60), ended
     #expect(rig.log().contains("idle -> asking working=1"))
 }
 
+@Test func workThatBeginsWithTheLidAlreadyShutWritesNoRequest() {
+    let rig = Rig()
+    rig.session(100, "busy")
+    rig.status(.idle, lidClosed: true)
+    rig.tick(0)
+    rig.status(.idle, lidClosed: true, at: 5)
+    rig.tick(5)
+    #expect(rig.request() == nil)
+    #expect(rig.loop.state.phase == .idle)
+    #expect(rig.log().components(separatedBy: "not holding: work began with the lid already shut working=1").count == 2)
+
+    // The lid opens: the guard says so, and the work is asked for.
+    rig.status(at: 6)
+    rig.tick(6)
+    #expect(rig.request() == "v1 hold 1\n")
+}
+
 @Test func anExternalDisplayIsReportedInTheRequest() {
     let rig = Rig()
     rig.external = true
     rig.session(100, "busy")
+    rig.status()
     rig.tick(0)
     #expect(rig.request() == "v1 hold 1 ext\n")
     #expect(rig.log().contains("external display: in use"))
@@ -121,6 +139,7 @@ private let later = RunRecord(lidShutAt: testStart.addingTimeInterval(60), ended
 
 @Test func theDetectorRunsEveryFiveSeconds() {
     let rig = Rig()
+    rig.status()
     rig.tick(0)
     rig.session(100, "busy")
     rig.tick(1)
@@ -133,21 +152,38 @@ private let later = RunRecord(lidShutAt: testStart.addingTimeInterval(60), ended
 @Test func switchingOffInTheMenuReleasesAtTheNextTick() {
     let rig = Rig()
     rig.session(100, "busy")
+    rig.status()
     rig.tick(0)
     rig.preferences.modeOn = false
     rig.tick(1)
     #expect(rig.request() == "v1 release off\n")
 }
 
-@Test func withoutTheGuardsFolderTheAppCarriesOnAndSaysSoOnce() {
+@Test func withoutTheGuardNothingIsAskedAndTheMenuSaysSo() {
     let rig = Rig(requestFolder: false)
     rig.session(100, "busy")
     for second in stride(from: 0.0, through: 20, by: 1) { rig.tick(second) }
-    #expect(rig.loop.state.phase == .asking)
-    #expect(rig.log().components(separatedBy: "cannot write the request").count == 2)
+    #expect(rig.loop.state.phase == .idle)
+    #expect(rig.log().contains("cannot write the request") == false)
     #expect(rig.loop.menu.headline == "The guard is not running")
 
-    // The folder appears when the guard is installed. The next due request lands in it.
+    // The guard is installed: its folder and its status appear, and the work is asked for.
+    try? FileManager.default.createDirectory(atPath: rig.directory + "/request", withIntermediateDirectories: true)
+    rig.status(at: 25)
+    rig.tick(25)
+    #expect(rig.request() == "v1 hold 1\n")
+}
+
+@Test func aRequestThatCannotBeWrittenIsSaidOnce() {
+    // The guard is running but its request folder is not there.
+    let rig = Rig(requestFolder: false)
+    rig.session(100, "busy")
+    rig.status()
+    for second in stride(from: 0.0, through: 20, by: 1) { rig.tick(second) }
+    #expect(rig.loop.state.phase == .asking)
+    #expect(rig.log().components(separatedBy: "cannot write the request").count == 2)
+
+    // The folder appears. The next due request lands in it.
     try? FileManager.default.createDirectory(atPath: rig.directory + "/request", withIntermediateDirectories: true)
     rig.tick(25)
     #expect(rig.request() == "v1 hold 1\n")
@@ -156,6 +192,7 @@ private let later = RunRecord(lidShutAt: testStart.addingTimeInterval(60), ended
 @Test func quittingReleasesTheRequest() {
     let rig = Rig()
     rig.session(100, "busy")
+    rig.status()
     rig.tick(0)
     rig.loop.shutdown()
     #expect(rig.request() == "v1 release off\n")
@@ -276,7 +313,7 @@ private let later = RunRecord(lidShutAt: testStart.addingTimeInterval(60), ended
     write("{ this is not json", to: rig.statusPath)
     rig.session(100, "busy")
     for second in stride(from: 0.0, through: 16, by: 1) { rig.tick(second) }
-    #expect(rig.request() == "v1 hold 1\n")
+    #expect(rig.request() == nil)
     #expect(rig.loop.menu == MenuModel(icon: .warning, headline: "The guard is not running"))
     #expect(rig.sounds.played.isEmpty)
 }
@@ -287,6 +324,7 @@ private let later = RunRecord(lidShutAt: testStart.addingTimeInterval(60), ended
     let started = Int((testStart.timeIntervalSince1970 - 57) * 1000)
     write(#"{"pid":100,"cwd":"/work/shop","startedAt":\#(started),"status":"busy","statusUpdatedAt":\#(since)}"#,
           to: rig.directory + "/sessions/100.json")
+    rig.status()
     rig.tick(0)
     rig.tick(5)
     rig.tick(10)
