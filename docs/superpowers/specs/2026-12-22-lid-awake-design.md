@@ -1,7 +1,7 @@
 # lid-awake: design
 
 Date: 2026-12-22
-Status: design approved in conversation, section by section. This file is the written version for review.
+Status: design approved in conversation, section by section. This file is the written version for review. On 23 Dec 2026 sections 4.3, 4.4, 5.1 to 5.4 and 9 were brought in line with the app plan; those sentences are marked "(app plan)" and are the author's additions.
 
 ## 1. Purpose
 
@@ -148,11 +148,12 @@ System mechanisms, each to be confirmed on the target Mac in build step 1:
   - A session is **working** when its record's process is alive and its `status` is `busy`.
   - A session is **waiting** when its process is alive and its `status` is `waiting`.
   - When a record has no `status` field (an older Claude Code), the session is working when its process has a live `caffeinate` child.
-  - A record whose process is gone, or whose process start time does not match the record, is ignored.
+  - A record whose process is gone, or whose process start time does not match the record, is ignored. The start is compared with the record's `procStart`; when that cannot be read, the process must have started no later than the session did. (app plan)
+  - A record that cannot be read for a moment keeps its last value for 15 seconds, so a file caught half-written does not look like the end of the work. (app plan)
   - A session that has been `busy` for more than 10 minutes with no `caffeinate` child is logged as a disagreement. This does not change the decision.
-- **Requester.** While the mode is On and a session is working, or the grace period is running, it rewrites the request every 5 seconds. Otherwise it writes a release once.
-- **Reporter.** The menu bar state, the lid-open summary, the sounds and the iMessage (section 5).
-- **Restart.** macOS restarts the app if it crashes, so a crash normally heals itself before the guard's 30-second timeout.
+- **Requester.** While the mode is On and a session is working, or the grace period is running, it rewrites the request every 5 seconds. Otherwise it writes a release once. Switching to Off, or quitting, writes `release off` once. Every write goes to a second file that is renamed over the request. (app plan)
+- **Reporter.** The menu bar state, the lid-open summary, the sounds and the iMessage (section 5). The app takes the lid state from the guard's status file. A status older than 20 seconds means the guard is not running: the menu says so, and nothing is played or sent. (app plan)
+- **Restart.** macOS restarts the app if it crashes, so a crash normally heals itself before the guard's 30-second timeout. A second copy of the app exits at once. (app plan)
 
 ### 4.4 Files
 
@@ -161,6 +162,7 @@ System mechanisms, each to be confirmed on the target Mac in build step 1:
 | `/var/run/lid-awake/request/hold` | the user | app | One line: `v1 hold <count> [ext]` or `v1 release <reason> [ext]`; `ext` means an external display is in use |
 | `/var/run/lid-awake/status.json` | root | guard | Current state and the last run record |
 | `/var/log/lid-awake.log` | root | guard | One line per state change, capped at 1 MB |
+| `~/Library/Logs/lid-awake.log` | the user | app | One line per change of what the app asks for, per sound other than the tick, per message and per summary; capped at 1 MB (app plan) |
 
 The guard creates `/var/run/lid-awake/` (root-owned) and the `request/` folder inside it (owned by the user) each time it starts.
 
@@ -195,15 +197,19 @@ App preferences (mode, sounds on/off, message on/off, recipient, last summary sh
   ───────────────────────────────
   ✓ Sounds
   ✓ Message my phone
+    Message recipient…
+    Send a test message
   ───────────────────────────────
   Last lid-shut run: 43 min, Claude finished 14:10
   Show log
   Quit
 ```
 
+The icon is the system's cup-and-saucer symbol: outline when nothing is working, dimmed when Off, filled while holding. After a safety stop it is a warning triangle until the menu is opened. The same triangle shows while the guard is not running or the battery rule blocks a hold. (app plan)
+
 ### 5.2 Summary on opening the lid
 
-A small panel under the icon, shown when the lid opens after a lid-shut run and kept until clicked:
+A small panel under the icon, shown when the lid opens after a lid-shut run and kept until clicked. If macOS closes it while rearranging the menu bar after a wake, the app shows it again (app plan):
 
 ```
 Lid shut 13:28 – 14:11. Awake 43 min.
@@ -222,7 +228,7 @@ Sounds play only while the lid is shut and "Sounds" is ticked. They are generate
 
 | Event | Sound |
 |---|---|
-| Still holding | a soft tick every 10 seconds |
+| Still holding | a soft tick every 10 seconds; the first as soon as the guard reports holding with the lid shut (app plan) |
 | Finished, or waiting for an answer | one short falling tone, at the start of the grace period |
 | Safety stop | three sharper beeps, at the start of the notice period |
 
@@ -242,7 +248,7 @@ lid-awake: stopped at 14:02, too warm. 1 session was still working.
 - The app hands the text to the Messages app with AppleScript and waits up to 20 seconds for the hand-off. It cannot confirm delivery.
 - With no network the message is not retried later. The lid-open summary carries the same information.
 - There is no message for "tool problem", because the app is the part that failed.
-- Setup: the recipient is entered once in the app. macOS asks once for permission to control Messages, and asks again after each rebuild, because the app is signed locally without a developer identity.
+- Setup: the recipient is entered once in the app, under "Message my phone". "Send a test message" sends one text at once, so that macOS asks for its permission at the desk and not with the lid shut (app plan). macOS asks once for permission to control Messages, and asks again after each rebuild, because the app is signed locally without a developer identity.
 
 ## 6. Install and uninstall
 
@@ -285,8 +291,8 @@ Each step ends with something that works and is committed and pushed.
 
 - **Lid behaviour is unverified.** On the target Mac the I/O registry reported that closing the lid would not cause sleep, on battery with no external display, for a reason not yet understood. Build step 1 settles what actually happens.
 - **The heat level is coarse.** macOS gives four steps, not a temperature, and this Mac exposes no battery temperature to an ordinary process. How the level behaves inside a bag is unknown. The strict on-battery rule, the time limit and the heat log exist because of this.
-- **`waiting` is assumed.** The `busy` and `idle` values were observed on the target Mac. The value written during a permission prompt is assumed to be `waiting` and is checked in build step 4. If it is something else, a waiting session is reported as "finished" until the rule is corrected.
-- **Long tool calls.** Whether a session stays `busy` for the whole of a long-running command is checked in build step 4.
+- **Status values.** Claude Code 2.1.322 writes `busy`, `idle` and `waiting`. The first two were observed on the target Mac. `waiting`, with a `waitingFor` field, was read from the program's own text and is checked live in the app plan's lid check A. If it turns out to be something else, a waiting session is reported as "finished" until the rule is corrected. (app plan)
+- **Long tool calls.** Checked while the app plan was executed; `docs/lid-test-results.md` says what was seen. (app plan)
 - **The display state comes from the app.** The guard runs outside the user's desktop session and has no reliable way to see displays, so it trusts what the app reports. A wrong report of an external display switches off the lid-shut rules; the battery rule still applies.
 - **Whether "sleep now" is needed.** The lid test measures both turning the switch off alone and turning it off followed by "sleep now". If the Mac sleeps by itself once the switch is off, the guard's "sleep now" is redundant and can be removed later.
 

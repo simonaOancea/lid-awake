@@ -2,41 +2,85 @@
 
 A menu bar app that stops your MacBook sleeping when you close the lid, for as
 long as Claude Code is still working. When the work is done, the battery is
-low or the Mac gets warm, it lets the Mac sleep.
+low or the Mac gets warm, it lets the Mac sleep, and tells you what happened.
 
-**Status: the guard works; the app is not built yet.** The guard is the small
-root service that holds the lid-sleep switch and enforces the limits. Until the
-app exists nothing asks it to hold the Mac awake, so the lid behaves as before.
+It is built for one person's MacBook (Apple silicon, macOS 27) and is not a
+packaged product. Read "Things to know" before installing it on yours.
 
-Two things to know before installing it:
+## What it does
 
-- The guard owns the `disablesleep` power setting. If anything else turns that
-  setting on, the guard turns it back off within five seconds, so other tools
-  that rely on it stop working while the guard is installed.
-- How the heat rules behave under load has not been measured yet. Do that
-  before using it in a bag.
+- **Holds.** While at least one Claude Code session is running a turn, the Mac
+  stays awake with the lid shut. A session waiting at the prompt does not count.
+- **Lets go.** One minute after the last session stops, the Mac sleeps.
+- **Stops for safety**, whatever the sessions are doing:
 
-## What is here
+  | Rule | Stops when |
+  |---|---|
+  | Battery | on battery at 20% or less |
+  | Heat | macOS reports heat level 2 or more; or level 1 or more for 3 minutes on battery |
+  | Time | the lid has been shut for 2 hours |
+  | App silent | the app has not asked for 30 seconds |
 
-- `Sources/LidAwakeCore`: the decision rules, with tests.
+- **Tells you.** A summary under the menu bar icon when you open the lid. With
+  the lid shut: a soft tick every ten seconds while it holds, a falling tone
+  when Claude finishes or waits for your answer, three beeps on a safety stop.
+  And, if you set it up, an iMessage to your own phone for each stop.
+
+## How it is built
+
+Two parts. A small guard runs as root, owns the `disablesleep` power setting
+and enforces the safety stops. The menu bar app runs as you, watches Claude
+Code's session records and asks the guard to hold. If the app crashes or
+hangs, the guard stops holding within 30 seconds.
+
+- `Sources/LidAwakeCore`: every decision rule, as pure functions with tests.
 - `Sources/LidAwakeGuard`: the root guard.
-- `tools/`: scripts that measure what the lid does on a Mac.
+- `Sources/LidAwakeApp`: the menu bar app.
+- `tools/`: scripts for checking it on a real lid.
 - `docs/superpowers/specs/`: the design.
 - `docs/lid-test-results.md`: what was measured on the Mac this was built on.
 
-## Build and test
+## Things to know
+
+- **The guard owns `disablesleep`.** If anything else turns that setting on,
+  the guard turns it back off within five seconds, even when lid-awake is Off.
+  Other tools that rely on it stop working while the guard is installed.
+- **It reads Claude Code's own bookkeeping** (`~/.claude/sessions/*.json`),
+  which is not a public interface and can change in any release. If the format
+  changes, lid-awake stops holding; it does not hold for ever.
+- **The app is signed for your Mac only.** After every rebuild macOS asks again
+  whether lid-awake may control Messages. Use "Send a test message" once after
+  each install, at your desk: nobody can click "Allow" with the lid shut.
+- **Heat.** How the heat rules behave under load has not been measured yet. Do
+  that before using it in a bag.
+- **Two faults at once are not recovered.** If the guard crashes while the lid
+  is shut and the app is gone too, the Mac stays awake.
+- **A charger that cannot keep up.** The battery rule does not apply while the
+  Mac reports that it is on a charger, even if the battery is draining.
+
+## Install
 
 Needs the Swift command line tools (`xcode-select --install`). No Xcode.
 
-    make test
-    make build
+    make install      # the app, then the guard; asks for your password once
+    make uninstall    # removes both and turns the switch off
 
-## Install the guard
+Run both as yourself, not with `sudo`. The two halves can also be installed on
+their own: `make install-app` (no password) and `make install-guard`.
 
-    make install-guard      # asks for your password once
-    make uninstall-guard    # removes it and turns the switch off
+Then click the cup in the menu bar:
 
-Run both as yourself, not with `sudo`.
+- **On / Off.** Off behaves as if lid-awake were not installed.
+- **Sounds.**
+- **Message my phone.** The first time, it asks where to send: your own number
+  or Apple ID email. It is kept in your preferences on this Mac only.
+- **Send a test message.** Do this once after every install.
+- **Show log.** The app's log and the guard's.
+
+## Build and test
+
+    make test                    # the unit tests
+    tools/dry-run-together.sh    # the real app against a dry-run guard, about two minutes
 
 ## License
 

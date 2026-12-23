@@ -40,3 +40,20 @@ The guard was reinstalled with the two review fixes and checked once more with `
 | Guard log | `holding -> idle reason=finished lid=shut` at 20:31:14Z, then `still awake with the lid shut; asking for sleep again` at 20:31:19Z. |
 | Power log | Sleep at 22:31:19 local time, at the guard's second request. Wake at 22:33:27 when the lid opened. No sleep after that. |
 | Lid opening seen by the guard | The same guard process that logged `lid=shut` reported `"lidClosed" : false` after the lid was opened. |
+
+## App plan: what was checked without the lid
+
+Checked on 23 Dec 2026 with Claude Code 2.1.322.
+
+| What | Observed |
+|---|---|
+| Status values | `busy` and `idle` seen in `~/.claude/sessions/*.json`. `waiting`, with a `waitingFor` field, read from the program's own text; not seen live at this point. |
+| A long tool call | The session's record stayed `busy`, with `statusUpdatedAt` unchanged, through a 12-second tool call. |
+| A long stretch of work | A sampler read one working session's record five times a second. It stayed `busy` for 602 s without a break, with `statusUpdatedAt` unchanged, through more than forty tool calls, one of them 100 s long, and through a background task reporting back. It never dropped to `idle` inside the stretch, so the app needs no rule against a momentary drop. |
+| `caffeinate` | A working session had one `caffeinate -i -t 300` child. |
+| Process start | The record's `procStart` is `ps -o lstart=` in the C locale and UTC, e.g. `Wed Dec 23 06:37:07 2026`. |
+| Dry run together | `tools/dry-run-together.sh` printed seven `ok` lines and `PASS`: the guard held, the app released 60 s after the made-up session ended, the guard ended the run as `finished` and asked for sleep, and the summary appeared when the lid was reported open. |
+| Menu and panel | Photographed in a dry run: the icon, the menu with all its items, and the two-line summary panel under the icon. |
+| Installed app | `make install-app` needed no password. The app's log said `idle -> asking working=1`; one second later the guard's said `idle -> holding reason=none lid=open`, and `pmset -g` showed `SleepDisabled 1`. |
+| App killed, lid open | `pkill -9 -x lid-awake`: a new process 12 s later, a second `started` line in the app's log, no `toolProblem` in the guard's, the guard still `holding`. |
+| Reinstall while working | The old copy logged `quitting; request released`; the guard went `holding -> idle` and, five seconds later, `idle -> holding` for the new copy. |
