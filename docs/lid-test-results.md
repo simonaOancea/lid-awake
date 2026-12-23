@@ -73,3 +73,49 @@ Seen in the logs, not staged. It led to the rule "a hold never starts with the l
 | 10:37:13 | The lid was opened. The panel said `Lid shut 10:00 – 10:35. Awake 35 min.`, which was wrong: the Mac had been held awake for 100 seconds. |
 
 After the change, the same case in `tools/dry-run-together.sh`: a second made-up session starts with the lid already shut, the app logs `not holding: work began with the lid already shut working=1`, and the guard logs no second `idle -> holding`. The script printed ten `ok` lines and `PASS`. With the rule in place the lid-shut time and the awake time are the same again, so the panel's wording stands. Not yet seen on a real lid: the refusal during a real background wake.
+
+## App plan: lid checks (23 Dec 2026)
+
+Installed guard and installed app, on battery, the real lid. Watched with `tools/app-lid-check.sh`; the lines are from the two logs and the power log. Folder names are left out.
+
+### Check A: the app is killed, then Claude waits for an answer
+
+| Time | What happened |
+| --- | --- |
+| 12:10:35 | A session starts working. App: `idle -> asking working=1 waiting=0 lid=open`. Guard, two seconds later: `idle -> holding reason=none lid=open`. |
+| 12:10:40 | The lid is shut. |
+| 12:11:00 | The script kills the app (`pkill -9`). macOS restarts it within the same second: `started`, then `idle -> asking working=1 waiting=0 lid=shut`. This is the restart path of the "never start with the lid shut" rule: the guard was still holding, so the hold was taken up. No `toolProblem` in the guard's log. |
+| until 12:13:10 | The Mac did not sleep: the watcher's longest silence was 2 s in 150 s. |
+| 12:13:15 | The session asks its owner a question. App: `sound: finished`, `asking -> grace working=0 waiting=1 lid=shut`, `message handed to Messages: lid-awake: Claude is waiting for your answer in <folder>. Mac sleeps in 1 min.` The text reached the phone. |
+| 12:14:17 | App: `grace -> idle`. Guard: `holding -> idle reason=waiting lid=shut`, then `still awake with the lid shut; asking for sleep again` twice. |
+| 12:14:28 | Power log: `Software Sleep`. |
+| 12:16:27 | The lid is opened. Panel: `Lid shut 12:10 – 12:14. Awake 4 min. Claude is waiting for your answer in <folder>. Battery 50% → 49%.` One click closed it. |
+
+Also seen here: a question dialog in Claude Code is written to the session record as `waiting`.
+
+### Check B: safety stop, guard installed with `--time-limit 60`
+
+First try: the lid was opened 4 seconds after the beeps, inside the 15-second notice.
+
+| Time | What happened |
+| --- | --- |
+| 12:21:22 | The lid is shut while a session works. |
+| 12:22:28 | Guard: `holding -> notice reason=timeLimit lid=shut`. App, one second later: `sound: stop`, `message handed to Messages: lid-awake: stopped at 12:22, time limit. 1 session was still working.` |
+| 12:22:33 | The lid is opened. Guard: `notice -> holding reason=lidOpened lid=open`. The Mac never slept. Panel: `You opened the lid. 1 session was still working.` |
+
+So a stop that is announced and then cancelled by opening the lid has already sent its "stopped" text.
+
+Second try: the lid stayed shut for 167 seconds.
+
+| Time | What happened |
+| --- | --- |
+| 12:24:02 | The lid is shut while a session works. |
+| 12:25:03 | Guard: `holding -> notice reason=timeLimit lid=shut`. App: `sound: stop`, `message handed to Messages: lid-awake: stopped at 12:25, time limit. 1 session was still working.` |
+| 12:25:23 | Guard: `notice -> stopped reason=timeLimit lid=shut`, then `still awake with the lid shut; asking for sleep again` twice. |
+| 12:25:33 | Power log: `Software Sleep`, with the session still working and the app still asking. The Mac stayed asleep for 75 s. |
+| 12:26:50 | The lid is opened. Guard, two seconds later: `stopped -> holding reason=none lid=open`. |
+| 12:26:53 | Panel: `Lid shut 12:24 – 12:25. Awake 1 min. Stopped: time limit. 1 session was still working.` |
+
+Afterwards the guard was reinstalled without the argument: `started; switch off` at 12:28:43, arguments `--uid 501` only.
+
+In both checks the Mac slept about 10 seconds after the guard first asked for it, on the guard's second repeat.
