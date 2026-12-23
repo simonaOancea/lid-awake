@@ -189,7 +189,19 @@ private let later = RunRecord(lidShutAt: testStart.addingTimeInterval(60), ended
     #expect(rig.log().contains("message not sent (Messages did not answer in time): lid-awake: test"))
     rig.messenger.outcome = .failed("no account")
     rig.loop.send("lid-awake: test")
-    #expect(rig.log().contains("message not sent (no account): lid-awake: test"))
+    #expect(rig.log().contains("message not sent (no error number): lid-awake: test"))
+}
+
+@Test func whatMessagesSaidAboutAFailureNeverReachesTheLog() {
+    // AppleScript's errors quote the object they failed on, and that object is the recipient.
+    let rig = Rig()
+    rig.preferences.recipient = "+40700000000"
+    rig.messenger.outcome = .failed(
+        #"execution error: Messages got an error: Can’t get participant "+40700000000" of account id "A1B2". (-1728)"#)
+    rig.loop.send("lid-awake: test")
+    #expect(rig.log().contains("message not sent (error -1728): lid-awake: test"))
+    #expect(!rig.log().contains("+40700000000"))
+    #expect(!rig.log().contains("participant"))
 }
 
 @Test func untickedSoundsStaySilent() {

@@ -46,3 +46,12 @@ private func outcome(of messenger: AppleScriptMessenger, text: String = "hello")
     #expect(await outcome(of: messenger) == .timedOut)
     #expect(Date().timeIntervalSince(started) < 5)
 }
+
+@Test(arguments: [(MessageOutcome.handedOver, String?.none), (.timedOut, "Messages did not answer in time"),
+                  (.failed("36:83: execution error: Messages got an error: Can’t get account. (-1728)"), "error -1728"),
+                  (.failed("execution error: Not authorised to send Apple events to Messages. (-1743)\n"), "error -1743"),
+                  (.failed("osascript ended with status 1"), "no error number"), (.failed("(oops)"), "no error number"),
+                  (.failed(""), "no error number")])
+func onlyTheErrorNumberOfAFailureIsFitForTheLog(outcome: MessageOutcome, expected: String?) {
+    #expect(outcome.logReason == expected)
+}

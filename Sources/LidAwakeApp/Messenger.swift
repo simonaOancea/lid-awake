@@ -7,6 +7,25 @@ enum MessageOutcome: Equatable {
     case timedOut
 }
 
+extension MessageOutcome {
+    /// Why a message was not sent, in a form that is safe to log. What
+    /// AppleScript says about a failure quotes the recipient, so only its
+    /// error number, the figure in brackets at the end, is kept.
+    var logReason: String? {
+        switch self {
+        case .handedOver:
+            return nil
+        case .timedOut:
+            return "Messages did not answer in time"
+        case .failed(let said):
+            let trimmed = said.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard trimmed.hasSuffix(")"), let open = trimmed.lastIndex(of: "("),
+                  let number = Int(trimmed[trimmed.index(after: open)...].dropLast()) else { return "no error number" }
+            return "error \(number)"
+        }
+    }
+}
+
 protocol MessageSending: AnyObject {
     func send(_ text: String, to recipient: String, completion: @escaping (MessageOutcome) -> Void)
 }

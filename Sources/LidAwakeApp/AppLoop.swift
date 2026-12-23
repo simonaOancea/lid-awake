@@ -113,10 +113,11 @@ final class AppLoop {
     func send(_ text: String, completion: ((MessageOutcome) -> Void)? = nil) {
         let log = self.log
         messenger.send(text, to: preferences.recipient) { outcome in
-            switch outcome {
-            case .handedOver: log.write("message handed to Messages: \(text)")
-            case .failed(let why): log.write("message not sent (\(why)): \(text)")
-            case .timedOut: log.write("message not sent (Messages did not answer in time): \(text)")
+            // The recipient must never reach the log, and a failure's own words can contain it.
+            if let reason = outcome.logReason {
+                log.write("message not sent (\(reason)): \(text)")
+            } else {
+                log.write("message handed to Messages: \(text)")
             }
             completion?(outcome)
         }
