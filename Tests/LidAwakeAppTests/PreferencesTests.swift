@@ -36,3 +36,11 @@ import Testing
 func onlyAPlainRecipientIsUsable(recipient: String, usable: Bool) {
     #expect(Preferences.isUsable(recipient: recipient) == usable)
 }
+
+@Test func theAppsOwnDomainIsReachedThroughTheStandardDefaults() {
+    // macOS refuses an app's own identifier as a suite name: "does not make sense and will not work".
+    let own = "com.simonaoancea.lid-awake"
+    #expect(Preferences.usesStandardDefaults(suite: own, ownIdentifier: own))
+    #expect(!Preferences.usesStandardDefaults(suite: own + ".dry-run", ownIdentifier: own))
+    #expect(!Preferences.usesStandardDefaults(suite: own, ownIdentifier: nil))
+}

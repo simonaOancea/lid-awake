@@ -7,10 +7,18 @@ final class Preferences {
     private let defaults: UserDefaults
 
     init(suite: String) {
-        // Inside the installed app the suite is the app's own domain, which
-        // UserDefaults only hands out as `standard`.
-        defaults = UserDefaults(suiteName: suite) ?? .standard
+        if Preferences.usesStandardDefaults(suite: suite, ownIdentifier: Bundle.main.bundleIdentifier) {
+            defaults = .standard
+        } else {
+            defaults = UserDefaults(suiteName: suite) ?? .standard
+        }
         defaults.register(defaults: ["modeOn": true, "soundsOn": true, "messageOn": false])
+    }
+
+    /// Inside the installed app the suite is the app's own domain. macOS refuses
+    /// that as a suite name; it is what `standard` already is.
+    static func usesStandardDefaults(suite: String, ownIdentifier: String?) -> Bool {
+        suite == ownIdentifier
     }
 
     var modeOn: Bool {
