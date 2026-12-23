@@ -48,3 +48,14 @@ uninstall-guard:
 	sudo /usr/bin/pmset -a disablesleep 0
 	sudo rm -f $(GUARD_BIN) $(GUARD_PLIST) /var/log/lid-awake.log /var/log/lid-awake.log.1 /var/log/lid-awake.err
 	sudo rm -rf /var/run/lid-awake
+
+# --- the app (you) -----------------------------------------------------------
+
+# Extra app arguments for a dry run, e.g. make dry-run-app APP_ARGS="--sessions-dir /tmp/s"
+APP_ARGS ?=
+
+.PHONY: dry-run-app
+
+# Meets `make dry-run` in its temporary folder. Sends no message.
+dry-run-app:
+	swift run lid-awake --dry-run $(APP_ARGS)
