@@ -63,8 +63,14 @@ hangs, the guard stops holding within about 35 seconds.
 - **The app is signed for your Mac only.** After every rebuild macOS asks again
   whether lid-awake may control Messages. Use "Send a test message" once after
   each install, at your desk: nobody can click "Allow" with the lid shut.
-- **Heat.** How the heat rules behave under load has not been measured yet. Do
-  that before using it in a bag.
+- **Heat.** Measured once: eight minutes of full load on every core with the
+  lid shut, on battery, on a desk. macOS's heat level stayed at 0, so the heat
+  rules have never fired on real heat. A bag is warmer than a desk. Do not
+  count on the heat rules alone there: the stop that has been seen working on
+  a real lid is the two-hour time limit.
+- **Wait for the filled cup before you shut the lid.** It can take up to ten
+  seconds from Claude starting to work until the Mac is held. Shut the lid
+  sooner and the Mac sleeps, and it stays asleep until you open it.
 - **Two faults at once are not recovered.** If the guard crashes while the lid
   is shut and the app is gone too, the Mac stays awake.
 - **A charger that cannot keep up.** The battery rule does not apply while the

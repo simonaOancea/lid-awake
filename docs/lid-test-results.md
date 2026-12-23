@@ -28,7 +28,19 @@ Uninstall: `make uninstall-guard` removed the launch file, the guard binary and 
 
 ## Task 11: heat under load, lid shut, on a desk
 
-Not measured yet. The two ten-minute runs were moved to the end of the app plan, before the tool is first used in a bag. Until the app exists nothing asks the guard to hold the Mac awake, so the heat rules cannot matter yet.
+Measured on 23 Dec 2026 with `tools/heat-load.sh 570`: all 10 cores loaded for 573 seconds, on battery, the Mac on a desk. One run. The owner dropped the run on the charger: no result of it would change a setting.
+
+| What | Seen |
+| --- | --- |
+| Load | 12:32:09 to 12:41:42 |
+| Lid shut | 12:33:43 to 12:42:44, so the last 8 minutes of the load ran with the lid shut |
+| Heat level | 0 throughout. The guard logs every change of level and logged none. |
+| Battery | 48% → 42% over the load; 46% → 42% with the lid shut |
+| Sleep | None. The power log has no sleep entry between 12:30 and 12:43. |
+| Display | Power log: `Display is turned off` at 12:35:49, two minutes after the lid shut. Lid check A showed the same two minutes. |
+| End | App at 12:41:55: `sound: finished`, `asking -> grace working=0 waiting=0 lid=shut`, `message handed to Messages: lid-awake: Claude finished at 12:41 after 8 min. Mac is going to sleep. Battery 42%.` The lid was opened 49 s later, inside the grace period, so the Mac did not sleep. Panel: `Lid shut 12:33 – 12:42. Awake 9 min. You opened the lid before the Mac slept. Battery 46% → 42%.` |
+
+Decision: the heat rules keep their defaults. Eight minutes of full load with the lid shut on a desk did not reach level 1, so the heat rules have still never fired on real heat. A bag is warmer than a desk, and this run says nothing certain about a bag. The stop that has been seen working on the real lid is the time limit. The battery rule and the heat rules are covered by tests with made-up readings only.
 
 ## After the review fixes
 

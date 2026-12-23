@@ -275,7 +275,7 @@ The owner runs this step, because it asks for their password.
   2. App crash with the lid shut: kill the app's process. macOS restarts it, and the log must show the Mac was held awake throughout.
   3. App gone with the lid shut: stop the app so that it is not restarted. The Mac must sleep within about 35 seconds (the 30-second timeout plus one tick), checked from the log's timestamps.
   4. Safety stop end to end: install with the time limit set to two minutes, shut the lid during a longer task, check the beeps, the message, the sleep, the latch and the summary. Then reinstall with the default limits.
-- **Heat log.** Ten minutes of heavy load with the lid shut on a desk, on battery and then on the charger. The logged heat levels decide whether the heat rules in 3.2 keep their defaults.
+- **Heat log.** Ten minutes of heavy load with the lid shut on a desk, on battery and then on the charger. The logged heat levels decide whether the heat rules in 3.2 keep their defaults. (23 Dec 2026: the owner dropped the run on the charger; the run on battery is in `docs/lid-test-results.md`.)
 
 ## 8. Build order
 
