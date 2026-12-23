@@ -4383,3 +4383,19 @@ git push origin main
 - [ ] **Step 1: Review.** One fresh reviewer reads the spec, this plan and every commit of this plan (`git log --oneline db8e56e..HEAD`), runs `make test` and `tools/dry-run-together.sh`, and reports findings as critical, important or minor. It starts as soon as Task 12 is pushed and runs while the owner does Task 13, so she does not wait for it.
 - [ ] **Step 2: Fix.** Every critical and important finding is fixed test-first, one commit each, pushed. If a fix changes the app binary, run `make install-app` again and ask the owner to use **Send a test message** once, because macOS asks for the Messages permission again after a rebuild. If a fix touches a path that Task 13 or 14 checked, repeat that check.
 - [ ] **Step 3: Close.** `make test` passes; `git status` is clean; everything is pushed. Update the memory note `project_lid_awake.md`: what is installed, what was measured, which of the nine additions the owner has confirmed, what stays open.
+
+
+---
+
+## Changes made while executing
+
+The code blocks above are the plan as written. Where they differ from the repository, the repository is right. What changed, in order:
+
+- **Task 11, preferences.** The installed app logged that its own bundle identifier cannot be a defaults suite name. `Preferences` now uses the standard defaults for its own domain (`522a37c`).
+- **Review, the message log.** The text Messages returns on a failure can contain the recipient. Only the error number goes to the log now: `MessageOutcome.logReason` (`0f35795`).
+- **Review, external displays.** The menu says "Awake at a display: time and heat limits are off", and the app logs what macOS lists on every change: `Displays.describe`, `AppLoop`, `AppPolicy.menu` (`11db572`).
+- **Review, tests and preferences.** Tests wrote files into `~/Library/Preferences`. They now use a store in memory: `PreferenceStore`, `MemoryStore` (`e4b5af5`).
+- **Task 13 and 14, helper scripts.** `tools/app-lid-check.sh` was added (`54ed3aa`). The workers of `tools/heat-load.sh` stop by the clock, so a killed script cannot leave the cores loaded (`2ebda9c`).
+- **Owner's decision, 23 Dec 2026: a hold never starts with the lid already shut.** Not in the plan. In real use the Mac woke for maintenance with the lid shut and was held awake by a session's new work. `AppPolicy.step` now starts a hold only on the guard's word that the lid is open, or that it is already holding; the status must be newer than the last silence between ticks (`statusNotBefore`, `sleepGap`); without a status nothing is asked; a refusal is logged once (`refused`). Seven older tests were changed with it, and `tools/dry-run-together.sh` now starts with the lid open, shuts it, and adds a session that begins with the lid shut (`7405147`).
+- **Task 13.** Check B was run twice: the first time the lid was opened during the notice, which cancels the stop.
+- **Task 14.** One run, on battery. The owner dropped the run on the charger.
