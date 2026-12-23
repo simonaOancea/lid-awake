@@ -12,7 +12,8 @@ packaged product. Read "Things to know" before installing it on yours.
 - **Holds.** While at least one Claude Code session is running a turn, the Mac
   stays awake with the lid shut. A session waiting at the prompt does not count.
 - **Lets go.** One minute after the last session stops, the Mac sleeps.
-- **Stops for safety**, whatever the sessions are doing:
+- **Stops for safety**, whatever the sessions are doing (one exception: at an
+  external display, see "Things to know"):
 
   | Rule | Stops when |
   |---|---|
@@ -24,14 +25,15 @@ packaged product. Read "Things to know" before installing it on yours.
 - **Tells you.** A summary under the menu bar icon when you open the lid. With
   the lid shut: a soft tick every ten seconds while it holds, a falling tone
   when Claude finishes or waits for your answer, three beeps on a safety stop.
-  And, if you set it up, an iMessage to your own phone for each stop.
+  And, if you set it up, an iMessage to your own phone for each stop, except
+  when the app itself is what failed.
 
 ## How it is built
 
 Two parts. A small guard runs as root, owns the `disablesleep` power setting
 and enforces the safety stops. The menu bar app runs as you, watches Claude
 Code's session records and asks the guard to hold. If the app crashes or
-hangs, the guard stops holding within 30 seconds.
+hangs, the guard stops holding within about 35 seconds.
 
 - `Sources/LidAwakeCore`: every decision rule, as pure functions with tests.
 - `Sources/LidAwakeGuard`: the root guard.
@@ -45,6 +47,13 @@ hangs, the guard stops holding within 30 seconds.
 - **The guard owns `disablesleep`.** If anything else turns that setting on,
   the guard turns it back off within five seconds, even when lid-awake is Off.
   Other tools that rely on it stop working while the guard is installed.
+- **At an external display the lid-shut rules are off.** Lid closed with a
+  monitor in use means the Mac is a desktop, so the time and heat limits do not
+  apply; only the battery rule does. macOS also lists virtual displays (Sidecar,
+  AirPlay, some remote-desktop tools) as external. If one is still connected
+  when the Mac goes into a bag, lid-awake holds without those limits and plays
+  and sends nothing. The menu then says "Awake at a display: time and heat
+  limits are off", and the app's log records what macOS listed.
 - **It reads Claude Code's own bookkeeping** (`~/.claude/sessions/*.json`),
   which is not a public interface and can change in any release. If the format
   changes, lid-awake stops holding; it does not hold for ever.

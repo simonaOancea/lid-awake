@@ -54,7 +54,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let loop = AppLoop(
             configuration: .init(requestPath: arguments.requestPath, statusPath: arguments.statusPath),
             scanner: SessionScanner(directory: arguments.sessionsDirectory),
-            externalDisplay: Displays.externalInUse, preferences: preferences,
+            externalDisplay: Displays.externalInUse, describeDisplays: Displays.describe, preferences: preferences,
             sounds: SystemSounds(), messenger: messenger, log: log,
             present: { [weak self] summary in self?.menuBar?.present(summary) })
         self.loop = loop

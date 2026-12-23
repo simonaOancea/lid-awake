@@ -353,6 +353,15 @@ private func menu(_ steps: [(TimeInterval, AppReadings)], from start: AppState =
             == MenuModel(icon: .holding(2), headline: "Awake: 2 sessions working"))
 }
 
+@Test func holdingWithTheLidClosedAtADisplaySaysTheLimitsAreOff() {
+    // The guard treats a closed lid at an external display as open: no time limit, no heat stop.
+    #expect(menu([(0, readings(working: 1, ext: true, status: status(.holding, lidClosed: true)))])
+            == MenuModel(icon: .holding(1), headline: "Awake at a display: time and heat limits are off"))
+    // With the lid open those limits do not apply anyway, so the usual line stays.
+    #expect(menu([(0, readings(working: 1, ext: true, status: status(.holding)))]).headline
+            == "Awake: 1 session working")
+}
+
 @Test func askingBeforeTheGuardAnswersDoesNotClaimToHold() {
     #expect(menu([(0, readings(working: 1, status: status(.idle)))])
             == MenuModel(icon: .idle, headline: "1 session working"))

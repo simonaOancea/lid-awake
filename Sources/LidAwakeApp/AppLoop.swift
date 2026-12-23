@@ -16,6 +16,7 @@ final class AppLoop {
     private let configuration: Configuration
     private let scanner: SessionScanner
     private let externalDisplay: () -> Bool
+    private let describeDisplays: () -> String
     private let preferences: Preferences
     private let sounds: SoundPlaying
     private let messenger: MessageSending
@@ -28,15 +29,17 @@ final class AppLoop {
     private var sessions = Sessions()
     private var lastScanAt: Date?
     private var lastExternalDisplay: Bool?
+    private var lastDisplays: String?
     private var disagreeing = Set<Int32>()
     private var requestWriteFailed = false
 
     init(configuration: Configuration, scanner: SessionScanner, externalDisplay: @escaping () -> Bool,
-         preferences: Preferences, sounds: SoundPlaying, messenger: MessageSending, log: AppLog,
+         describeDisplays: @escaping () -> String = { "" }, preferences: Preferences, sounds: SoundPlaying, messenger: MessageSending, log: AppLog,
          now: Date = Date(), present: @escaping (Summary) -> Void) {
         self.configuration = configuration
         self.scanner = scanner
         self.externalDisplay = externalDisplay
+        self.describeDisplays = describeDisplays
         self.preferences = preferences
         self.sounds = sounds
         self.messenger = messenger
@@ -59,10 +62,15 @@ final class AppLoop {
             disagreeing = current
         }
 
+        // An external display switches the guard's lid-shut rules off, so the log
+        // keeps what macOS listed every time that changes.
         let external = externalDisplay()
-        if external != lastExternalDisplay {
-            log.write("external display: \(external ? "in use" : "none")", now: now)
+        let displays = describeDisplays()
+        if external != lastExternalDisplay || displays != lastDisplays {
+            log.write("external display: \(external ? "in use" : "none")" + (displays.isEmpty ? "" : " [\(displays)]"),
+                      now: now)
             lastExternalDisplay = external
+            lastDisplays = displays
         }
 
         let status = FileManager.default.contents(atPath: configuration.statusPath).flatMap(StatusFile.decode)

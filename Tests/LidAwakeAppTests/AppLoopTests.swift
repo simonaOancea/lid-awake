@@ -25,6 +25,8 @@ private final class Rig {
     let sounds = RecordingSounds()
     let messenger = RecordingMessenger()
     var external = false
+    /// What macOS lists as displays, as the app would describe it.
+    var displays = "built-in id=1 vendor=1552 model=41052"
     var shown: [Summary] = []
     private(set) var loop: AppLoop!
 
@@ -51,6 +53,7 @@ private final class Rig {
         loop = AppLoop(
             configuration: .init(requestPath: requestPath, statusPath: statusPath, timeZone: TimeZone(identifier: "UTC")),
             scanner: scanner, externalDisplay: { [unowned self] in self.external },
+            describeDisplays: { [unowned self] in self.displays },
             preferences: preferences, sounds: sounds, messenger: messenger, log: AppLog(path: logPath),
             now: now, present: { [unowned self] in self.shown.append($0) })
     }
@@ -98,6 +101,22 @@ private let later = RunRecord(lidShutAt: testStart.addingTimeInterval(60), ended
     rig.tick(0)
     #expect(rig.request() == "v1 hold 1 ext\n")
     #expect(rig.log().contains("external display: in use"))
+}
+
+@Test func everyChangeOfTheDisplayListIsLogged() {
+    // A wrong "external display" switches the guard's lid-shut rules off, so it has to be traceable.
+    let rig = Rig()
+    rig.tick(0)
+    #expect(rig.log().contains("external display: none [built-in id=1 vendor=1552 model=41052]"))
+    rig.displays = "no display online"
+    rig.tick(1)
+    #expect(rig.log().contains("external display: none [no display online]"))
+    rig.external = true
+    rig.displays = "external id=5 vendor=1 model=2"
+    rig.tick(2)
+    #expect(rig.log().contains("external display: in use [external id=5 vendor=1 model=2]"))
+    rig.tick(3)
+    #expect(rig.log().components(separatedBy: "external display:").count == 4)
 }
 
 @Test func theDetectorRunsEveryFiveSeconds() {

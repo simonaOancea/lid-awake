@@ -40,7 +40,7 @@ When the last session stops working, the app keeps the request alive for a furth
 
 The guard enforces these. They apply while the lid is shut, except the battery rule, which applies in any lid state.
 
-While an external display is in use the Mac is being used as a desktop, and the guard treats the lid as open. Without this, the time rule would put the Mac to sleep two hours into a working day at a monitor. The app reports the display state in each request, and the guard keeps the last state it was told, so an app that dies at a desk does not get the Mac put to sleep.
+While an external display is in use the Mac is being used as a desktop, and the guard treats the lid as open. Without this, the time rule would put the Mac to sleep two hours into a working day at a monitor. The app reports the display state in each request, and the guard keeps the last state it was told, so an app that dies at a desk does not get the Mac put to sleep. While that is so the menu says that the time and heat limits are off, and the app's log records what macOS listed as displays each time the list changes. (app plan)
 
 | Rule | Condition | Default |
 |---|---|---|

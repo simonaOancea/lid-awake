@@ -261,7 +261,11 @@ public enum AppPolicy {
         switch state.phase {
         case .asking:
             if status.switchOn {
-                return MenuModel(icon: .holding(working), headline: "Awake: \(Wording.working(working))")
+                // Closed at an external display the guard treats the lid as open. Say what that turns off.
+                let atDisplay = status.lidClosed && readings.externalDisplay
+                return MenuModel(icon: .holding(working),
+                                 headline: atDisplay ? "Awake at a display: time and heat limits are off"
+                                                     : "Awake: \(Wording.working(working))")
             }
             if status.reason == .batteryLow {
                 return MenuModel(icon: .warning, headline: "Battery low: not holding the Mac awake")

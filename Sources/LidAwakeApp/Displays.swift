@@ -10,4 +10,18 @@ enum Displays {
         guard CGGetOnlineDisplayList(count, &displays, &count) == .success else { return false }
         return displays.prefix(Int(count)).contains { CGDisplayIsBuiltin($0) == 0 }
     }
+
+    /// What macOS lists, for the log. Virtual displays (Sidecar, AirPlay, some
+    /// remote-desktop tools) are listed as external too.
+    static func describe() -> String {
+        var count: UInt32 = 0
+        guard CGGetOnlineDisplayList(0, nil, &count) == .success else { return "display list unreadable" }
+        guard count > 0 else { return "no display online" }
+        var displays = [CGDirectDisplayID](repeating: 0, count: Int(count))
+        guard CGGetOnlineDisplayList(count, &displays, &count) == .success else { return "display list unreadable" }
+        return displays.prefix(Int(count)).map { display in
+            "\(CGDisplayIsBuiltin(display) != 0 ? "built-in" : "external") id=\(display)"
+                + " vendor=\(CGDisplayVendorNumber(display)) model=\(CGDisplayModelNumber(display))"
+        }.joined(separator: "; ")
+    }
 }
